@@ -128,7 +128,7 @@ the adapter supports them — NuGet WARP does, the RX 580 does not — and legac
 crosses its D3D12 arrangements with both. The enhanced path is the stricter checker of the two: the
 debug layer holds each barrier's sync, access and layout to the Enhanced Barriers rules, which no
 legacy transition carries, so a barrier sequence Vulkan and legacy accept can still fail there.
-Best-practices validation is the one currently switched off, for a layer crash — see `backlog.md`.
+Vulkan best-practices checks run whenever validation is enabled, independently of sync validation.
 `grep`ping this repo for prior art is also not a source. Known-wrong places to copy from
 today: `ModelData::Init` (`suggested_work.md` §1.6 — a live P0 that dereferences a null
 material), and `Drawable::operator<`, which orders by pointer value and so is not reproducible

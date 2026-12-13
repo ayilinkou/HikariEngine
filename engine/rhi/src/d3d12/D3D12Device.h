@@ -223,7 +223,7 @@ private:
 
     Microsoft::WRL::ComPtr<IDXGIFactory4> m_Factory;
     Microsoft::WRL::ComPtr<IDXGIAdapter1> m_Adapter;
-    Microsoft::WRL::ComPtr<ID3D12Device> m_Device;
+    Microsoft::WRL::ComPtr<ID3D12Device16> m_Device;
 
     /** Null when validation is off. Declared after m_Device, which it queries. */
     std::unique_ptr<D3D12DebugMessages> m_pDebugMessages;

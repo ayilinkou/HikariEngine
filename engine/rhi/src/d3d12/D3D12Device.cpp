@@ -93,11 +93,11 @@ std::string_view FeatureLevelName(D3D_FEATURE_LEVEL level)
  * not a multiple of 64. With it, offsets and row pitch need align only to the
  * texel — the contract Vulkan already has, which is why the seam carries none.
  */
-std::optional<std::string> FindRefusal(ID3D12Device& device)
+std::optional<std::string> FindRefusal(ID3D12Device16& device)
 {
     D3D12_FEATURE_DATA_D3D12_OPTIONS13 options13{};
-    const HRESULT hr =
-        device.CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS13, &options13, sizeof(options13));
+    const HRESULT hr = device.CheckFeatureSupport1(D3D12_FEATURE_D3D12_OPTIONS13, &options13,
+                                                   sizeof(options13), D3D12_SDK_VERSION);
     if (FAILED(hr))
         return std::format("does not answer D3D12_OPTIONS13 ({})", HResultText(hr));
 
@@ -553,9 +553,9 @@ void D3D12Device::SelectAdapter(const DeviceDesc& desc)
             continue;
         }
 
-        ComPtr<ID3D12Device> device;
+        ComPtr<ID3D12Device> baseDevice;
         const HRESULT createResult =
-            D3D12CreateDevice(adapter.Get(), kMinimumFeatureLevel, IID_PPV_ARGS(&device));
+            D3D12CreateDevice(adapter.Get(), kMinimumFeatureLevel, IID_PPV_ARGS(&baseDevice));
         ThrowIfInvalidRedist(createResult);
         if (FAILED(createResult))
         {
@@ -571,6 +571,15 @@ void D3D12Device::SelectAdapter(const DeviceDesc& desc)
         {
             m_AgilitySdk = VerifyLoadedAgilitySdk();
             bAgilitySdkVerified = true;
+        }
+
+        // Agility 620 warns on unversioned feature queries. Ask for the versioned
+        // interface after checking the runtime so a stale deployment is diagnosed first.
+        ComPtr<ID3D12Device16> device;
+        if (FAILED(baseDevice.As(&device)))
+        {
+            considered.push_back(std::format("{} — ID3D12Device16 is unavailable", name));
+            continue;
         }
 
         if (const std::optional<std::string> refusal = FindRefusal(*device.Get()))
@@ -618,8 +627,8 @@ void D3D12Device::FillDeviceInfo()
     featureLevels.NumFeatureLevels = static_cast<UINT>(levels.size());
     featureLevels.pFeatureLevelsRequested = levels.data();
 
-    const HRESULT hr = m_Device->CheckFeatureSupport(D3D12_FEATURE_FEATURE_LEVELS, &featureLevels,
-                                                     sizeof(featureLevels));
+    const HRESULT hr = m_Device->CheckFeatureSupport1(D3D12_FEATURE_FEATURE_LEVELS, &featureLevels,
+                                                      sizeof(featureLevels), D3D12_SDK_VERSION);
     m_Info.ApiVersion = SUCCEEDED(hr)
                             ? std::format("feature level {}",
                                           FeatureLevelName(featureLevels.MaxSupportedFeatureLevel))
@@ -635,9 +644,10 @@ void D3D12Device::FillDeviceInfo()
 void D3D12Device::ResolveBarrierPath(const DeviceDesc& desc)
 {
     D3D12_FEATURE_DATA_D3D12_OPTIONS12 options12{};
-    const bool bSupported = SUCCEEDED(m_Device->CheckFeatureSupport(
-                                D3D12_FEATURE_D3D12_OPTIONS12, &options12, sizeof(options12))) &&
-                            options12.EnhancedBarriersSupported;
+    const bool bSupported =
+        SUCCEEDED(m_Device->CheckFeatureSupport1(D3D12_FEATURE_D3D12_OPTIONS12, &options12,
+                                                 sizeof(options12), D3D12_SDK_VERSION)) &&
+        options12.EnhancedBarriersSupported;
 
     if (desc.BarrierPath == BarrierPath::Enhanced && !bSupported)
     {
@@ -826,8 +836,8 @@ TextureHandle D3D12Device::CreateTexture(const TextureDesc& desc)
         const D3D12_FORMAT_SUPPORT1 required = desc.bCubeCompatible
                                                    ? D3D12_FORMAT_SUPPORT1_TEXTURECUBE
                                                    : D3D12_FORMAT_SUPPORT1_TEXTURE2D;
-        if (FAILED(m_Device->CheckFeatureSupport(D3D12_FEATURE_FORMAT_SUPPORT, &support,
-                                                 sizeof(support))) ||
+        if (FAILED(m_Device->CheckFeatureSupport1(D3D12_FEATURE_FORMAT_SUPPORT, &support,
+                                                  sizeof(support), D3D12_SDK_VERSION)) ||
             (support.Support1 & required) != required ||
             (desc.MipLevels > 1u && (support.Support1 & D3D12_FORMAT_SUPPORT1_MIP) == 0))
             throw std::runtime_error(std::format(
@@ -980,8 +990,8 @@ bool D3D12Device::IsFormatSupported(Format format, TextureUsage usage) const
     const auto query = [this](DXGI_FORMAT dxgi, D3D12_FEATURE_DATA_FORMAT_SUPPORT& support)
     {
         support.Format = dxgi;
-        return SUCCEEDED(
-            m_Device->CheckFeatureSupport(D3D12_FEATURE_FORMAT_SUPPORT, &support, sizeof(support)));
+        return SUCCEEDED(m_Device->CheckFeatureSupport1(D3D12_FEATURE_FORMAT_SUPPORT, &support,
+                                                        sizeof(support), D3D12_SDK_VERSION));
     };
 
     if (format == Format::Undefined)

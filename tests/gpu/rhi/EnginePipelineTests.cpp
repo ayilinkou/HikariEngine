@@ -282,5 +282,7 @@ TEST_CASE("The renderer's graphics and compute pipelines are created from its sh
 
     // Silent, not merely free of errors: a pipeline the layer warns about is one the
     // two backends may still disagree on.
-    CHECK(device.GetDiagnostics().WarningCount() == 0u);
+    for (const std::string& message : device.GetDiagnostics().RecentMessages())
+        UNSCOPED_INFO(message);
+    CHECK(guard.WarningCount() == 0u);
 }
