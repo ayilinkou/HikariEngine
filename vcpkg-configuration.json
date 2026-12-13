@@ -7,6 +7,9 @@
   "overlay-ports": [
     "ports"
   ],
+  "overlay-triplets": [
+    "triplets"
+  ],
   "registries": [
     {
       "kind": "artifact",
